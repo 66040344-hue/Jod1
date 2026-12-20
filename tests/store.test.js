@@ -21,6 +21,10 @@ test('อ่านรายชื่อ: มีหัวตาราง มี�
   assert.deepStrictEqual(Store.parseRoster([['รายชื่อ ม.1'], ['เลขที่', 'ชื่อ-นามสกุล'], [1, 'ก้อง  ใจดี'], ['', '']]), [{ no: 1, name: 'ก้อง ใจดี' }]);
   assert.deepStrictEqual(Store.parseRoster([['ลำดับ', 'คำนำหน้า', 'ชื่อ', 'นามสกุล'], [2, 'ด.ญ.', 'แก้ว', 'มีสุข']]), [{ no: 2, name: 'ด.ญ. แก้ว มีสุข' }]);
   assert.deepStrictEqual(Store.parseRoster([[3, 'ขวัญ ดี']]), [{ no: 3, name: 'ขวัญ ดี' }]);
+  const full = [{ no: 1, name: 'เด็กชาย ก้อง ใจดี' }];
+  assert.deepStrictEqual(Store.parseRoster([['เลขที่', 'ชื่อ-นามสกุล', '', ''], [1, 'เด็กชาย', 'ก้อง', 'ใจดี']]), full);
+  assert.deepStrictEqual(Store.parseRoster([['เลขที่', 'ชื่อ - สกุล'], [1, 'เด็กชาย', 'ก้อง', 'ใจดี']]), full);
+  assert.deepStrictEqual(Store.parseRoster([['เลขที่', 'ชื่อ', '', 'นามสกุล'], [1, 'เด็กชาย', 'ก้อง', 'ใจดี']]), full);
 });
 
 test('นำเข้าข้ามวิชา: ชื่อเดียวกันใช้รหัสเดิม และนำเข้าซ้ำไม่เกิดคนซ้ำ', () => {

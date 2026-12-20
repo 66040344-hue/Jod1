@@ -41,7 +41,11 @@
         name,
         last: cells.findIndex((c, j) => j !== name && /^(นาม\s?สกุล|สกุล|last)/i.test(c)),
         title: cells.findIndex((c) => /^คำนำหน้า/.test(c)),
+        extra: [],
       };
+      // หัวตาราง "ชื่อ-นามสกุล" ช่องเดียวคร่อมหลายคอลัมน์ (ผสานเซลล์): รวมคอลัมน์ไม่มีหัวที่อยู่ถัดไปด้วย
+      const width = Math.max(...rows.slice(i).map((r) => (r || []).length));
+      for (let j = name + 1; j < width && !cells[j]; j++) col.extra.push(j);
       start = i + 1;
       break;
     }
@@ -53,7 +57,13 @@
       if (col) {
         no = col.no >= 0 ? cells[col.no] : '';
         name = cleanName(
-          [col.title >= 0 ? cells[col.title] : '', cells[col.name], col.last >= 0 ? cells[col.last] : ''].join(' ')
+          [
+            col.title >= 0 ? cells[col.title] : '',
+            cells[col.name],
+            // ข้ามช่องตัวเลขหรือเครื่องหมายที่ไม่ใช่ชื่อ
+            ...col.extra.map((j) => (/\p{L}{2}/u.test(cells[j] || '') ? cells[j] : '')),
+            col.last >= 0 ? cells[col.last] : '',
+          ].join(' ')
         );
         if (!cells[col.name]) continue;
       } else {
