@@ -1,0 +1,8 @@
+{
+  "name": "เช็คชื่อ + เช็คงาน",
+  "short_name": "เช็คชื่อ",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f4f6fb",
+  "theme_color": "#1f4fd8"
+}
