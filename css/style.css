@@ -5,7 +5,8 @@ body { margin: 0; font: 16px/1.45 system-ui, "Sarabun", "Noto Sans Thai", sans-s
 input, select, button { font: inherit; color: inherit; }
 .top { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; padding: 10px 12px; background: var(--blue); color: #fff; }
 .top select { flex: 1; min-width: 0; padding: 8px; border: 0; border-radius: 8px; background: #fff; color: var(--ink); }
-.pending { font-size: 12px; opacity: .85; white-space: nowrap; }
+.pending { max-width: 48%; font-size: 12px; text-align: right; cursor: pointer; }
+.pending.bad { background: #fff; color: var(--red); border-radius: 6px; padding: 4px 6px; font-weight: 700; }
 main { max-width: 640px; margin: 0 auto; padding: 12px 12px calc(90px + env(safe-area-inset-bottom)); }
 h3 { margin: 16px 0 8px; font-size: 17px; }
 .tabs { position: fixed; bottom: 0; left: 0; right: 0; z-index: 2; display: grid; grid-template-columns: repeat(4, 1fr); background: #fff; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }

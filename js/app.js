@@ -1,7 +1,8 @@
 (function () {
   'use strict';
 
-  const store = Store.create(localStorage);
+  let sync = null;
+  const store = Store.create(localStorage, undefined, () => sync?.schedule());
   const $ = (sel, el = document) => el.querySelector(sel);
   const view = $('#view');
   const dialog = $('#dialog');
@@ -47,8 +48,7 @@
     $('#subject').innerHTML = subjects.length
       ? subjects.map((s) => `<option value="${s.id}" ${s.id === ui.subjectId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')
       : '<option>ยังไม่มีวิชา</option>';
-    // ขั้นนี้ยังไม่ได้เชื่อม Google Sheets จึงบอกตามจริงว่าข้อมูลอยู่ในเครื่อง
-    $('#pending').textContent = store.pending() ? `เก็บในเครื่อง ${store.pending()} รายการ` : '';
+    showStatus(sync.status());
     document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
 
     if (ui.tab === 'settings') return renderSettings();
@@ -376,18 +376,73 @@
     window.print();
   }
 
+  // ---------- ซิงก์ ----------
+  function showStatus(s) {
+    const el = $('#pending');
+    el.textContent = !s.connected ? 'ยังไม่เชื่อมชีต'
+      : s.error ? `⚠ ${s.error} · รอส่ง ${s.pending}`
+      : s.pending ? `กำลังส่ง ${s.pending}`
+      : s.busy ? 'กำลังซิงก์…' : '✓ ส่งครบ';
+    el.classList.toggle('bad', !!s.error);
+  }
+
+  // ข้อมูลใหม่จากชีต: วาดหน้าใหม่เฉพาะตอนที่ครูไม่ได้กำลังพิมพ์หรือสแกนอยู่
+  function refresh() {
+    if (!dialog.open && !scanning && document.activeElement?.tagName !== 'INPUT') render();
+  }
+
   // ---------- ตั้งค่า ----------
   function renderSettings() {
+    const connected = sync.status().connected;
     view.innerHTML = `
+      <h3>Google Sheets</h3>
+      ${connected
+        ? `<p class="muted">เชื่อมแล้ว ข้อมูลจะส่งขึ้นชีตเองเบื้องหลัง</p>
+           <div class="row"><button class="btn primary" data-act="sync">ซิงก์ตอนนี้</button><button class="btn" data-act="disconnect">เลิกเชื่อม</button></div>`
+        : `<form class="card" id="connect">
+             <label>ลิงก์เว็บแอปจาก Apps Script<input name="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" required></label>
+             <label>PIN ครู<input name="pin" type="password" autocomplete="off" required></label>
+             <button class="btn primary big">เชื่อมต่อ</button>
+           </form>`}
       <h3>วิชา</h3>
       <ul class="list">${store.subjects().map((s) => `<li class="tap" data-act="rename" data-id="${s.id}"><span class="name">${esc(s.name)}</span><span class="muted">แก้ชื่อ</span></li>`).join('')}</ul>
       <button class="btn big" data-act="new-subject">+ เพิ่มวิชา</button>
       <h3>สำรองข้อมูล</h3>
-      <p class="muted">ตอนนี้ข้อมูลอยู่ในเบราว์เซอร์เครื่องนี้เท่านั้น ควรดาวน์โหลดไฟล์สำรองเก็บไว้จนกว่าจะเชื่อม Google Sheets</p>
+      <p class="muted">${connected ? 'ดาวน์โหลดเก็บไว้เป็นครั้งคราวได้' : 'ตอนนี้ข้อมูลอยู่ในเบราว์เซอร์เครื่องนี้เท่านั้น ควรดาวน์โหลดไฟล์สำรองเก็บไว้จนกว่าจะเชื่อม Google Sheets'}</p>
       <div class="row">
         <button class="btn" data-act="export">ดาวน์โหลดไฟล์สำรอง</button>
         <label class="btn">กู้คืนจากไฟล์<input type="file" id="restore" accept=".json" hidden></label>
-      </div>`;
+      </div>
+      <button class="btn link" data-act="clear">ล้างข้อมูลในเครื่องนี้</button>`;
+    on(view, 'sync', () => sync.flush(true));
+    on(view, 'disconnect', () => {
+      if (confirm('เลิกเชื่อมชีต? ข้อมูลในเครื่องและในชีตยังอยู่')) { sync.disconnect(); render(); }
+    });
+    on(view, 'clear', () => {
+      const s = sync.status();
+      const warn = s.connected
+        ? (s.pending ? `ยังมี ${s.pending} รายการที่ยังไม่ขึ้นชีตและจะหายไป` : 'ข้อมูลในชีตยังอยู่ และจะดึงกลับมาได้')
+        : 'ข้อมูลทั้งหมดจะหายถาวร ถ้าไม่มีไฟล์สำรอง';
+      if (!confirm(`ล้างข้อมูลในเครื่องนี้?\n${warn}`)) return;
+      store.clearAll();
+      ui.sessionId = ui.assignmentId = null;
+      render();
+    });
+    $('#connect')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const button = $('button', form);
+      button.disabled = true;
+      button.textContent = 'กำลังเชื่อม…';
+      try {
+        await sync.connect(form.url.value, form.pin.value);
+        render();
+      } catch (err) {
+        alert(err.name === 'TypeError' || err.name === 'AbortError' ? 'ติดต่อสคริปต์ไม่ได้ ตรวจลิงก์ สิทธิ์ "ทุกคน" และอินเทอร์เน็ต' : err.message);
+        button.disabled = false;
+        button.textContent = 'เชื่อมต่อ';
+      }
+    });
     on(view, 'new-subject', newSubject);
     on(view, 'rename', (el) => {
       const name = prompt('ชื่อวิชา', store.state.subjects[el.dataset.id].name);
@@ -423,7 +478,19 @@
   window.addEventListener('storage', (e) => {
     if (e.key === Store.KEY) { store.reload(); if (!dialog.open && !scanning) render(); }
   });
+  sync = Sync.create({
+    store,
+    storage: localStorage,
+    fetchFn: (...args) => fetch(...args),
+    onStatus: showStatus,
+    onData: refresh,
+  });
+  $('#pending').addEventListener('click', () => sync.flush(true));
+  window.addEventListener('online', () => sync.flush(true));
+  document.addEventListener('visibilitychange', () => sync.flush(!document.hidden));
+  setInterval(() => { if (!document.hidden) sync.flush(true); }, 60000);
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   render();
+  sync.flush(true);
 })();

@@ -68,7 +68,7 @@
     return out;
   }
 
-  function create(storage, now = () => Date.now()) {
+  function create(storage, now = () => Date.now(), onSave = () => {}) {
     let state = load();
 
     function load() {
@@ -77,6 +77,7 @@
     }
     function save() {
       storage.setItem(KEY, JSON.stringify(state));
+      onSave();
     }
     // คิวเก็บแบบ "รายการล่าสุดชนะ" ต่อ 1 ข้อมูล จึงไม่โตเกินจำเป็น และส่งซ้ำได้โดยไม่บันทึกซ้ำ
     function enqueue(key, type, data) {
@@ -197,6 +198,8 @@
         }
       }
       s.closed = true;
+      const { records, ...info } = s;
+      enqueue('session:' + s.id, 'session', info);
       save();
       return n;
     }
@@ -234,7 +237,91 @@
       const data = JSON.parse(text);
       if (data?.v !== 1 || !data.students || !data.subjects) throw new Error('ไฟล์นี้ไม่ใช่ไฟล์สำรองของระบบ');
       state = Object.assign(empty(), data);
+      requeueAll();
+    }
+    function clearAll() {
+      state = empty();
       save();
+    }
+
+    // ---------- ซิงก์กับชีต ----------
+    const outbox = (limit) => Object.entries(state.queue).slice(0, limit).map(([key, op]) => ({ key, ...op }));
+
+    // ลบออกจากคิวเฉพาะรายการที่ยังไม่ถูกแก้ซ้ำระหว่างส่ง
+    function ack(ops) {
+      for (const op of ops) if (state.queue[op.key]?.opId === op.opId) delete state.queue[op.key];
+      // ไม่เรียก onSave เพื่อไม่ให้วนส่งซ้ำ
+      storage.setItem(KEY, JSON.stringify(state));
+    }
+
+    // ใส่ข้อมูลทั้งเครื่องลงคิว (ตอนเชื่อมชีตครั้งแรกหรือกู้คืน) ts ต่ำ = ไม่ทับข้อมูลที่ใหม่กว่าในชีต
+    function requeueAll() {
+      const add = (key, type, data, ts = 0) => {
+        if (!state.queue[key]) state.queue[key] = { opId: randomId('O'), type, data, ts };
+      };
+      for (const s of Object.values(state.subjects)) add('subject:' + s.id, 'subject', s);
+      for (const s of Object.values(state.students)) add('student:' + s.id, 'student', s);
+      for (const [subjectId, list] of Object.entries(state.enrollments))
+        for (const [studentId, no] of Object.entries(list))
+          add(`enroll:${subjectId}:${studentId}`, 'enroll', { subjectId, studentId, no });
+      for (const { records, ...info } of Object.values(state.sessions)) {
+        add('session:' + info.id, 'session', info);
+        for (const [studentId, r] of Object.entries(records))
+          add(`att:${info.id}:${studentId}`, 'attendance', { sessionId: info.id, studentId, status: r.status, at: r.at }, r.at);
+      }
+      for (const { scores, ...info } of Object.values(state.assignments)) {
+        add('assignment:' + info.id, 'assignment', info);
+        for (const [studentId, r] of Object.entries(scores))
+          add(`score:${info.id}:${studentId}`, 'score', { assignmentId: info.id, studentId, score: r.score, at: r.at }, r.at);
+      }
+      save();
+    }
+
+    // รวมข้อมูลจากชีตเข้าเครื่อง รายการที่ยังรอส่งถือว่าในเครื่องใหม่กว่า
+    // แก้ object เดิมในที่ ไม่สร้างใหม่ หน้าจอที่ถืออ้างอิงอยู่จะได้ไม่ค้างของเก่า
+    function applyRemote(data) {
+      const before = JSON.stringify(state);
+      const waiting = (key) => key in state.queue;
+      for (const r of data.subjects) {
+        if (waiting('subject:' + r.id)) continue;
+        state.subjects[r.id] = Object.assign(state.subjects[r.id] || {}, { id: r.id, name: r.name });
+        state.enrollments[r.id] = state.enrollments[r.id] || {};
+      }
+      for (const r of data.students) {
+        if (waiting('student:' + r.id)) continue;
+        state.students[r.id] = Object.assign(state.students[r.id] || {}, { id: r.id, name: r.name });
+      }
+      for (const r of data.enroll) {
+        const list = state.enrollments[r.subjectId];
+        if (!list || !state.students[r.studentId] || waiting(`enroll:${r.subjectId}:${r.studentId}`)) continue;
+        if (Number(r.deleted) === 1) delete list[r.studentId];
+        else list[r.studentId] = r.no === '' ? null : Number(r.no);
+      }
+      for (const r of data.sessions) {
+        const s = (state.sessions[r.id] = state.sessions[r.id] ||
+          { id: r.id, subjectId: r.subjectId, date: r.date, period: r.period, closed: false, records: {} });
+        s.closed = s.closed || Number(r.closed) === 1;
+      }
+      for (const r of data.attendance) {
+        const s = state.sessions[r.sessionId];
+        if (!s || waiting(`att:${r.sessionId}:${r.studentId}`)) continue;
+        if (r.status) s.records[r.studentId] = { status: r.status, at: Number(r.at) };
+        else delete s.records[r.studentId];
+      }
+      for (const r of data.assignments) {
+        if (waiting('assignment:' + r.id)) continue;
+        const a = (state.assignments[r.id] = state.assignments[r.id] || { id: r.id, scores: {} });
+        Object.assign(a, { subjectId: r.subjectId, seq: Number(r.seq), title: r.title, max: Number(r.max) });
+      }
+      for (const r of data.scores) {
+        const a = state.assignments[r.assignmentId];
+        if (!a || waiting(`score:${r.assignmentId}:${r.studentId}`)) continue;
+        if (r.score === '') delete a.scores[r.studentId];
+        else a.scores[r.studentId] = { score: Number(r.score), at: Number(r.at) };
+      }
+      const changed = JSON.stringify(state) !== before;
+      if (changed) storage.setItem(KEY, JSON.stringify(state));
+      return changed;
     }
 
     return {
@@ -245,7 +332,8 @@
       student, roster, addStudent, removeFromSubject, planImport, applyImport,
       openSession, setAttendance, scanAttendance, closeSession,
       assignments, addAssignment, setScore,
-      exportJson, importJson,
+      exportJson, importJson, clearAll,
+      outbox, ack, requeueAll, applyRemote,
     };
   }
 

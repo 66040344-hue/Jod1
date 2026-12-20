@@ -1,8 +1,8 @@
 // ให้เปิดหน้าเว็บได้แม้เน็ตหลุด: ใช้ของใหม่จากเน็ตก่อน ถ้าไม่ได้ค่อยใช้ที่เก็บไว้
-const CACHE = 'classcheck-v1';
+const CACHE = 'classcheck-v2';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
-  'js/store.js', 'js/scanner.js', 'js/app.js',
+  'js/store.js', 'js/sync.js', 'js/scanner.js', 'js/app.js',
   'vendor/jsQR.js', 'vendor/qrcode.js', 'vendor/xlsx.full.min.js',
 ];
 
