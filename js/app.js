@@ -39,32 +39,126 @@
     root.querySelectorAll(`[data-act="${action}"]`).forEach((el) => el.addEventListener('click', () => run(() => fn(el))));
   }
 
-  const rowHead = (s) => `<span class="no">${s.no ?? '-'}</span><span class="name">${esc(s.name)}</span>`;
+  const rowHead = (s) => `<span class="no n${(s.no || 0) % 5}">${s.no ?? '-'}</span><span class="name">${esc(s.name)}</span>`;
+
+  const ICON = {
+    camera: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 16.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7z"/></svg>',
+    back: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+    plus: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  };
+  const backButton = `<button class="btn back" data-act="back">${ICON.back}กลับ</button>`;
+  const emptyDuck = (text, extra = '') => `<div class="empty"><img src="icons/duck.svg" alt=""><div class="ripple"></div><p>${text}</p>${extra}</div>`;
+
+  // ฉากหัวหน้าจอ: เป็ดแตะแล้วร้องได้
+  function hero(title, facts) {
+    return `<section class="hero">
+      <span class="sun"></span><span class="cloud a"></span><span class="cloud b"></span>
+      <h2>${title}</h2>
+      <ul>${facts.map(([n, label]) => `<li><b data-count="${n}">${n}</b> ${label}</li>`).join('')}</ul>
+      <span class="bubble" aria-live="polite">แตะเป็ดสิ</span>
+      <button type="button" class="mascot" aria-label="ทักเป็ด"><img src="icons/duck.svg" alt=""></button>
+      <span class="wave back"></span><span class="wave front"></span>
+    </section>`;
+  }
+  const CHEERS = ['ก้าบ! สู้ๆ นะครู', 'วันนี้ก็เก่งมาก', 'ก้าบๆ พร้อมเช็คแล้ว', 'อย่าลืมดื่มน้ำนะ', 'เด็กๆ โชคดีจัง'];
+  let cheer = 0;
+  view.addEventListener('click', (e) => {
+    const duck = e.target.closest('.mascot, .pond img');
+    if (!duck) return;
+    Fun.quack();
+    Fun.burst(duck, '💗');
+    duck.classList.remove('hop');
+    void duck.offsetWidth;
+    duck.classList.add('hop');
+    const bubble = duck.parentElement.querySelector('.bubble');
+    if (bubble) bubble.textContent = CHEERS[cheer++ % CHEERS.length];
+  });
+
+  // ตัวเลขวิ่งขึ้นตอนเปิดหน้าใหม่
+  function countUp() {
+    view.querySelectorAll('[data-count]').forEach((el) => {
+      const goal = Number(el.dataset.count);
+      const from = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - from) / 600);
+        el.textContent = Math.round(goal * (1 - (1 - t) ** 3));
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
+  const meter = (done, total) => `<span class="meter"><i style="width:${total ? (done / total) * 100 : 0}%"></i></span>`;
+
+  // บ่อน้ำแสดงความคืบหน้า: จำตำแหน่งเดิมไว้ เป็ดจะได้ว่ายต่อจากจุดเดิมหลังวาดหน้าใหม่
+  const swum = {};
+  function pond(key, done, total, label) {
+    const p = total ? done / total : 0;
+    return `<div class="pond" data-key="${esc(key)}" data-p="${p}">
+      <div class="pond-water"><img src="icons/duck.svg" alt="" style="--p:${swum[key] ?? p}"></div>
+      <div class="pond-label"><span>${label}</span><span>${total && done === total ? 'ครบแล้ว เก่งมาก!' : `${done} / ${total} คน`}</span></div>
+    </div>`;
+  }
+  function swim() {
+    const el = $('.pond', view);
+    if (!el) return;
+    const duck = $('img', el);
+    duck.getBoundingClientRect();
+    duck.style.setProperty('--p', el.dataset.p);
+    if (swum[el.dataset.key] < 1 && Number(el.dataset.p) === 1) Fun.confetti();
+    swum[el.dataset.key] = Number(el.dataset.p);
+  }
+
+  function askName(title, value, done) {
+    const form = openDialog(`
+      <h3>${title}</h3>
+      <label>ชื่อวิชา<input name="subject" value="${esc(value)}" placeholder="เช่น คณิตศาสตร์ ม.1/2" required autofocus></label>
+      <div class="row"><button class="btn" type="button" data-act="cancel">ยกเลิก</button><button class="btn primary" value="ok">บันทึก</button></div>`);
+    on(form, 'cancel', () => dialog.close());
+    dialog.returnValue = '';
+    dialog.onclose = () => {
+      if (dialog.returnValue !== 'ok') return;
+      run(() => done(form.subject.value));
+      render();
+    };
+  }
 
   // ---------- โครงหน้า ----------
+  let screen = '';
   function render() {
+    draw();
+    const next = [ui.tab, ui.subjectId, ui.sessionId, ui.assignmentId].join('|');
+    const moved = next !== screen;
+    screen = next;
+    view.classList.toggle('enter', moved);
+    if (moved) countUp();
+    swim();
+  }
+
+  function draw() {
     const subjects = store.subjects();
     if (!subjects.some((s) => s.id === ui.subjectId)) ui.subjectId = subjects[0]?.id || null;
     $('#subject').innerHTML = subjects.length
       ? subjects.map((s) => `<option value="${s.id}" ${s.id === ui.subjectId ? 'selected' : ''}>${esc(s.name)}</option>`).join('')
       : '<option>ยังไม่มีวิชา</option>';
     showStatus(sync.status());
-    document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
+    document.querySelectorAll('.tabs button').forEach((b, i) => {
+      b.classList.toggle('active', b.dataset.tab === ui.tab);
+      if (b.dataset.tab === ui.tab) b.parentElement.style.setProperty('--i', i);
+    });
 
     if (ui.tab === 'settings') return renderSettings();
     if (!ui.subjectId) {
-      view.innerHTML = `<div class="empty"><p>เริ่มจากเพิ่มวิชาก่อน</p><button class="btn primary" data-act="new-subject">+ เพิ่มวิชา</button></div>`;
+      view.innerHTML = emptyDuck('เริ่มจากเพิ่มวิชาแรกกันเลย', `<button class="btn primary" data-act="new-subject">${ICON.plus}เพิ่มวิชา</button>`);
       return on(view, 'new-subject', newSubject);
     }
     ({ attend: renderAttend, score: renderScore, students: renderStudents })[ui.tab]();
   }
 
   function newSubject() {
-    const name = prompt('ชื่อวิชา');
-    if (name === null) return;
-    ui.subjectId = store.addSubject(name).id;
-    localStorage.setItem('classcheck.subject', ui.subjectId);
-    render();
+    askName('เพิ่มวิชา', '', (name) => {
+      ui.subjectId = store.addSubject(name).id;
+      localStorage.setItem('classcheck.subject', ui.subjectId);
+    });
   }
 
   // ---------- เช็คชื่อ ----------
@@ -79,19 +173,20 @@
 
     view.innerHTML = `
       <div class="bar">
-        <button class="btn" data-act="back">‹ กลับ</button>
+        ${backButton}
         <strong>${thaiDate(session.date)} ${esc(session.period)}</strong>
       </div>
+      ${pond(session.id, list.length - waiting, list.length, 'เช็คแล้ว')}
       <div class="stats">
-        <div><b>${count.present}</b>มา</div><div><b>${count.leave}</b>ลา</div>
-        <div><b>${count.absent}</b>ขาด</div><div><b>${waiting}</b>ยังไม่เช็ค</div>
+        <div class="present"><b>${count.present}</b>มา</div><div class="leave"><b>${count.leave}</b>ลา</div>
+        <div class="absent"><b>${count.absent}</b>ขาด</div><div><b>${waiting}</b>ยังไม่เช็ค</div>
       </div>
-      <button class="btn primary big" data-act="scan">สแกนเช็คชื่อ</button>
+      <button class="btn primary big" data-act="scan">${ICON.camera}สแกนเช็คชื่อ</button>
       <ul class="list">
         ${list.map((s) => {
           const st = session.records[s.id]?.status;
-          return `<li>${rowHead(s)}<span class="seg">${Object.entries(STATUS)
-            .map(([k, label]) => `<button data-act="set" data-id="${s.id}" data-status="${k}" class="${st === k ? 'on ' + k : ''}">${label}</button>`)
+          return `<li class="${st || ''}">${rowHead(s)}<span class="seg">${Object.entries(STATUS)
+            .map(([k, label]) => `<button aria-pressed="${st === k}" data-act="set" data-id="${s.id}" data-status="${k}" class="${st === k ? 'on ' + k : ''}">${label}</button>`)
             .join('')}</span></li>`;
         }).join('')}
       </ul>
@@ -101,8 +196,13 @@
     on(view, 'scan', () => scanAttend(session.id));
     on(view, 'set', (el) => {
       const same = session.records[el.dataset.id]?.status === el.dataset.status;
-      store.setAttendance(session.id, el.dataset.id, same ? null : el.dataset.status);
+      const { id, status } = el.dataset;
+      store.setAttendance(session.id, id, same ? null : status);
       render();
+      const button = $(`[data-id="${id}"][data-status="${status}"]`, view);
+      if (same || !button) return;
+      button.classList.add('pop');
+      Fun.burst(button, { present: '⭐', leave: '💌', absent: '💧' }[status]);
     });
     on(view, 'close', () => {
       if (!confirm(`ตั้งคนที่ยังไม่เช็ค ${waiting} คน เป็น "ขาด" ?`)) return;
@@ -116,6 +216,7 @@
       .filter((s) => s.subjectId === ui.subjectId)
       .sort((a, b) => b.date.localeCompare(a.date) || b.period.localeCompare(a.period));
     view.innerHTML = `
+      ${hero('เช็คชื่อกันเลย', [[store.roster(ui.subjectId).length, 'นักเรียน'], [past.length, 'ครั้งที่เช็ค']])}
       <div class="card">
         <label>วันที่<input type="date" id="date" value="${ui.date}"></label>
         <label>คาบ (ไม่ใส่ก็ได้)<input id="period" value="${esc(ui.period)}" placeholder="เช่น คาบ 2"></label>
@@ -125,7 +226,7 @@
       <ul class="list">
         ${past.map((s) => {
           const came = Object.values(s.records).filter((r) => r.status === 'present').length;
-          return `<li class="tap" data-act="resume" data-id="${esc(s.id)}"><span class="name">${thaiDate(s.date)} ${esc(s.period)}</span><span>มา ${came} คน${s.closed ? '' : ' · ยังไม่ปิด'}</span></li>`;
+          return `<li class="tap" data-act="resume" data-id="${esc(s.id)}"><span class="name">${thaiDate(s.date)} ${esc(s.period)}${meter(came, store.roster(ui.subjectId).length)}</span><span>มา ${came} คน${s.closed ? '' : ' · ยังไม่ปิด'}</span></li>`;
         }).join('')}
       </ul>`;
     $('#date').addEventListener('change', (e) => (ui.date = e.target.value));
@@ -200,9 +301,11 @@
 
     if (!a || a.subjectId !== ui.subjectId) {
       view.innerHTML = `
-        <button class="btn primary big" data-act="new">+ งานครั้งใหม่</button>
+        ${hero('เก็บคะแนนงาน', [[all.length, 'งาน'], [list.length, 'นักเรียน']])}
+        <button class="btn primary big" data-act="new">${ICON.plus}งานครั้งใหม่</button>
+        ${all.length ? '' : '<p class="hint">ยังไม่มีงาน สร้างงานครั้งแรกได้เลย</p>'}
         <ul class="list">
-          ${[...all].reverse().map((x) => `<li class="tap" data-act="pick" data-id="${x.id}"><span class="name">${esc(assignmentName(x))}<small>เต็ม ${x.max}</small></span><span>ส่ง ${list.filter((s) => x.scores[s.id]).length}/${list.length}</span></li>`).join('')}
+          ${[...all].reverse().map((x) => `<li class="tap" data-act="pick" data-id="${x.id}"><span class="name">${esc(assignmentName(x))}<small>เต็ม ${x.max}</small>${meter(list.filter((s) => x.scores[s.id]).length, list.length)}</span><span>ส่ง ${list.filter((s) => x.scores[s.id]).length}/${list.length}</span></li>`).join('')}
         </ul>`;
       on(view, 'new', newAssignment);
       return on(view, 'pick', (el) => { ui.assignmentId = el.dataset.id; render(); });
@@ -210,10 +313,11 @@
 
     view.innerHTML = `
       <div class="bar">
-        <button class="btn" data-act="back">‹ กลับ</button>
+        ${backButton}
         <strong>${esc(assignmentName(a))} (เต็ม ${a.max})</strong>
       </div>
-      <button class="btn primary big" data-act="scan">สแกนให้คะแนน</button>
+      ${pond(a.id, list.filter((s) => a.scores[s.id]).length, list.length, 'ส่งงานแล้ว')}
+      <button class="btn primary big" data-act="scan">${ICON.camera}สแกนให้คะแนน</button>
       <ul class="list">
         ${list.map((s) => `<li class="tap" data-act="edit" data-id="${s.id}">${rowHead(s)}<span class="${a.scores[s.id] ? 'score' : 'muted'}">${a.scores[s.id] ? a.scores[s.id].score : 'ยังไม่ส่ง'}</span></li>`).join('')}
       </ul>`;
@@ -252,16 +356,19 @@
   // done(คะแนนที่บันทึก หรือ null ถ้ายกเลิก)
   function askScore(a, s, done) {
     const old = a.scores[s.id]?.score;
+    const quick = Number.isInteger(a.max) && a.max <= 20;
     const form = openDialog(`
-      <h3>${esc(s.name)}</h3>
+      <h3 ${quick ? 'tabindex="-1" autofocus' : ''}>${esc(s.name)}</h3>
       <p class="muted">${esc(assignmentName(a))}${old !== undefined ? ` · เคยให้ ${old}` : ''}</p>
-      <label>คะแนน (เต็ม ${a.max})<input name="score" type="number" inputmode="decimal" min="0" max="${a.max}" step="any" value="${old ?? ''}" required autofocus></label>
+      <label>คะแนน (เต็ม ${a.max})<input name="score" type="number" inputmode="decimal" min="0" max="${a.max}" step="any" value="${old ?? ''}" required ${quick ? '' : 'autofocus'}></label>
+      ${quick ? `<p class="muted">แตะคะแนนเพื่อบันทึกทันที</p><div class="chips">${Array.from({ length: a.max + 1 }, (_, n) => `<button type="button" data-act="chip" data-n="${n}" class="${old === n ? 'on' : ''}">${n}</button>`).join('')}</div>` : ''}
       <div class="row">
         <button class="btn" value="cancel" formnovalidate>ยกเลิก</button>
-        <button class="btn" type="button" data-act="full">เต็ม ${a.max}</button>
+        ${quick ? '' : `<button class="btn" type="button" data-act="full">เต็ม ${a.max}</button>`}
         <button class="btn primary" value="ok">บันทึก</button>
       </div>
       ${old !== undefined ? '<button class="btn link" value="clear" formnovalidate>ลบคะแนน</button>' : ''}`);
+    on(form, 'chip', (el) => { form.score.value = el.dataset.n; form.requestSubmit($('[value="ok"]', form)); });
     on(form, 'full', () => { form.score.value = a.max; form.requestSubmit($('[value="ok"]', form)); });
     // ปุ่ม Enter บนแป้นพิมพ์ต้องหมายถึง "บันทึก" ไม่ใช่ปุ่มแรก
     form.score.addEventListener('keydown', (e) => {
@@ -282,8 +389,9 @@
   function renderStudents() {
     const list = store.roster(ui.subjectId);
     view.innerHTML = `
+      ${hero('เพื่อนร่วมห้อง', [[list.length, 'คน']])}
       <div class="row">
-        <button class="btn primary" data-act="add">+ เพิ่มรายคน</button>
+        <button class="btn primary" data-act="add">${ICON.plus}เพิ่มรายคน</button>
         <label class="btn">นำเข้า Excel<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></label>
       </div>
       <div class="row">
@@ -291,7 +399,8 @@
         <button class="btn" data-act="template">ไฟล์ตัวอย่าง</button>
       </div>
       <h3>รายชื่อ ${list.length} คน</h3>
-      <ul class="list">${list.map((s) => `<li class="tap" data-act="edit" data-id="${s.id}">${rowHead(s)}<span class="muted">›</span></li>`).join('')}</ul>`;
+      ${list.length ? '' : '<p class="hint">ยังไม่มีนักเรียน เพิ่มรายคนหรือนำเข้า Excel</p>'}
+      <ul class="list">${list.map((s) => `<li class="tap" data-act="edit" data-id="${s.id}">${rowHead(s)}<span class="chev">›</span></li>`).join('')}</ul>`;
     on(view, 'add', () => editStudent());
     on(view, 'edit', (el) => editStudent(list.find((s) => s.id === el.dataset.id)));
     on(view, 'print', () => printCards(list));
@@ -372,7 +481,7 @@
 
   function printCards(list) {
     const subject = store.state.subjects[ui.subjectId].name;
-    $('#print').innerHTML = list.map((s) => `<div class="qrcard">${qrSvg(s.id)}<b>${esc(s.name)}</b><span>${esc(subject)} · เลขที่ ${s.no ?? '-'}</span></div>`).join('');
+    $('#print').innerHTML = list.map((s) => `<div class="qrcard"><img src="icons/duck.svg" alt="">${qrSvg(s.id)}<b>${esc(s.name)}</b><span>${esc(subject)} · เลขที่ ${s.no ?? '-'}</span></div>`).join('');
     window.print();
   }
 
@@ -406,7 +515,7 @@
            </form>`}
       <h3>วิชา</h3>
       <ul class="list">${store.subjects().map((s) => `<li class="tap" data-act="rename" data-id="${s.id}"><span class="name">${esc(s.name)}</span><span class="muted">แก้ชื่อ</span></li>`).join('')}</ul>
-      <button class="btn big" data-act="new-subject">+ เพิ่มวิชา</button>
+      <button class="btn big" data-act="new-subject">${ICON.plus}เพิ่มวิชา</button>
       <h3>สำรองข้อมูล</h3>
       <p class="muted">${connected ? 'ดาวน์โหลดเก็บไว้เป็นครั้งคราวได้' : 'ตอนนี้ข้อมูลอยู่ในเบราว์เซอร์เครื่องนี้เท่านั้น ควรดาวน์โหลดไฟล์สำรองเก็บไว้จนกว่าจะเชื่อม Google Sheets'}</p>
       <div class="row">
@@ -445,8 +554,7 @@
     });
     on(view, 'new-subject', newSubject);
     on(view, 'rename', (el) => {
-      const name = prompt('ชื่อวิชา', store.state.subjects[el.dataset.id].name);
-      if (name !== null) { store.renameSubject(el.dataset.id, name); render(); }
+      askName('แก้ชื่อวิชา', store.state.subjects[el.dataset.id].name, (name) => store.renameSubject(el.dataset.id, name));
     });
     on(view, 'export', () => {
       const a = document.createElement('a');

@@ -3,14 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#1f4fd8">
+  <meta name="theme-color" content="#ffa6c9">
   <title>เช็คชื่อ + เช็คงาน</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="icons/duck.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <header class="top">
+    <img class="brand" src="icons/duck.svg" alt="">
     <select id="subject" aria-label="เลือกวิชา"></select>
     <span id="pending" class="pending"></span>
   </header>
@@ -18,15 +20,15 @@
   <main id="view"></main>
 
   <nav class="tabs">
-    <button data-tab="attend">เช็คชื่อ</button>
-    <button data-tab="score">เช็คงาน</button>
-    <button data-tab="students">นักเรียน</button>
-    <button data-tab="settings">ตั้งค่า</button>
+    <button data-tab="attend"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM8 5H5v16h14V5h-3M8.5 14l2.5 2.5 4.5-5"/></svg>เช็คชื่อ</button>
+    <button data-tab="score"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6-4.5-4.2 6.1-.8z"/></svg>เช็คงาน</button>
+    <button data-tab="students"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-3.6 2.7-6 6-6s6 2.4 6 6M16 5a3 3 0 010 6M18 14.5c2 .8 3 2.8 3 5.5"/></svg>นักเรียน</button>
+    <button data-tab="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5"/></svg>ตั้งค่า</button>
   </nav>
 
   <div id="scanner" class="scanner" hidden>
     <video playsinline muted></video>
-    <div class="frame"></div>
+    <div class="frame"><img src="icons/duck.svg" alt=""><span class="laser"></span></div>
     <div id="toast" class="toast" role="status"></div>
     <div id="count" class="count"></div>
     <button id="scan-close" class="btn">ปิดกล้อง</button>
@@ -41,6 +43,7 @@
   <script src="js/store.js"></script>
   <script src="js/sync.js"></script>
   <script src="js/scanner.js"></script>
+  <script src="js/fun.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
