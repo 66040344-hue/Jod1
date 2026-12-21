@@ -260,3 +260,47 @@ dialog[open] { animation: rise .35s cubic-bezier(.3,1.4,.5,1); }
   .rwd .tabs::before { top: 44px; bottom: auto; left: 10px; width: calc(100% - 20px); height: 54px; translate: 0 calc(var(--i, 0) * 58px); }
   .rwd .devbar { margin-left: -210px; }
 }
+
+/* ธีมทางการ: น้ำเงินกรมท่า (body.theme-formal, ตอนนี้เปิดได้เฉพาะ dev) */
+.theme-formal {
+  --pink: #1e3a5f; --pink-soft: #e8eef6; --bg: #f4f6f9; --plum: #1c2733; --muted: #5b6b7c;
+  --line: #d5dde7; --rose: #1e3a5f; --duck: #dbe6f3; --water: #d5dde7;
+  --round: "Sarabun", "Noto Sans Thai", "Leelawadee UI", system-ui, sans-serif;
+}
+.theme-formal { background-image: none; }
+.theme-formal *, .theme-formal *::before, .theme-formal *::after { animation: none !important; }
+.theme-formal .top { color: #fff; }
+.theme-formal .top::after, .theme-formal .brand, .theme-formal .empty img, .theme-formal .empty .ripple,
+.theme-formal .sun, .theme-formal .cloud, .theme-formal .mascot, .theme-formal .bubble, .theme-formal .wave { display: none; }
+.theme-formal .pending { background: rgba(255,255,255,.16); color: #fff; }
+.theme-formal .pending.bad { background: #fff; color: var(--red); }
+.theme-formal .more { background: rgba(255,255,255,.16); color: #fff; }
+.theme-formal .more.active { background: #fff; color: var(--pink); }
+.theme-formal .tabs button.active { color: #fff; }
+.theme-formal .tabs::before { border-radius: 10px; }
+.theme-formal .tabs button { border-radius: 10px; }
+
+.theme-formal .btn { border-width: 1px; border-bottom-width: 2px; border-radius: 8px; }
+.theme-formal .btn.primary { background: var(--pink); border-color: var(--pink); color: #fff; box-shadow: none; }
+.theme-formal .btn.big.primary::after { display: none; }
+.theme-formal .card, .theme-formal .stats div, .theme-formal .list li, .theme-formal dialog { border-width: 1px; border-radius: 10px; box-shadow: none; }
+.theme-formal dialog { border-color: var(--line); }
+.theme-formal .list li.tap:hover { transform: none; box-shadow: none; border-color: var(--pink); }
+.theme-formal .no, .theme-formal .no.n1, .theme-formal .no.n2, .theme-formal .no.n3, .theme-formal .no.n4 { border-radius: 8px; background: var(--pink-soft); color: var(--pink); font-weight: 700; }
+.theme-formal .score { border-radius: 8px; background: var(--pink-soft); color: var(--pink); }
+.theme-formal .meter { height: 6px; background: var(--line); }
+.theme-formal .meter i { background: var(--pink); }
+.theme-formal .chips button { border-radius: 8px; border-bottom-width: 2px; font-family: var(--round); }
+.theme-formal .chips button.on { background: var(--pink-soft); border-color: var(--pink); color: var(--pink); }
+.theme-formal .frame { border-color: #fff; border-radius: 16px; }
+.theme-formal .toast { border-radius: 12px; border-width: 1px; }
+
+.theme-formal .hero { height: auto; padding: 18px 20px; border: 0; border-radius: 12px; background: var(--pink); color: #fff; box-shadow: none; }
+.theme-formal .hero h2 { font-size: 22px; }
+.theme-formal .hero ul { flex-direction: row; flex-wrap: wrap; gap: 8px; }
+.theme-formal .hero li { border-radius: 6px; background: rgba(255,255,255,.16); }
+
+/* บ่อน้ำกลายเป็นแถบความคืบหน้า: ภาพเป็ดถูกดันออกนอกกรอบ เหลือแต่พื้นหลังที่ยืดตามค่า --p */
+.theme-formal .pond-water { height: 10px; border: 0; border-radius: 6px; background: var(--line); }
+.theme-formal .pond-water::before, .theme-formal .pond-water::after { display: none; }
+.theme-formal .pond img { left: 0; bottom: 0; width: calc(100% * var(--p)); height: 100%; border-radius: 6px; background: var(--pink); object-fit: none; object-position: -9999px 0; transition: width .5s; pointer-events: none; }

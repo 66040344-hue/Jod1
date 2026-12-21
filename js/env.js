@@ -20,5 +20,15 @@
     document.body.prepend(bar);
   }
 
-  window.Env = { dev, storage, key: (k) => (dev ? PREFIX : '') + k };
+  // ธีมหน้าตา: cute (ค่าเริ่มต้น) หรือ formal ใช้ได้เฉพาะ dev ระหว่างทดลอง
+  const THEME_KEY = 'classcheck.theme';
+  const theme = () => (dev && storage.getItem(THEME_KEY) === 'formal' ? 'formal' : 'cute');
+  function setTheme(name) {
+    if (!dev) return;
+    storage.setItem(THEME_KEY, name === 'formal' ? 'formal' : 'cute');
+    document.body.classList.toggle('theme-formal', theme() === 'formal');
+  }
+  if (dev) document.body.classList.toggle('theme-formal', theme() === 'formal');
+
+  window.Env = { dev, storage, key: (k) => (dev ? PREFIX : '') + k, theme, setTheme };
 })();

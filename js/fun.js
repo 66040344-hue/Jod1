@@ -2,7 +2,8 @@
 (function () {
   'use strict';
 
-  const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // ธีมทางการไม่มีประกายและพลุ
+  const still = () => document.body.classList.contains('theme-formal') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let audio = null;
 
   function quack() {

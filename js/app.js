@@ -552,6 +552,11 @@
   function renderSettings() {
     const connected = sync.status().connected;
     view.innerHTML = `
+      ${Env.dev ? `<h3>หน้าตา</h3>
+      <div class="row">
+        <button class="btn ${Env.theme() === 'cute' ? 'primary' : ''}" data-act="theme" data-t="cute">น่ารัก</button>
+        <button class="btn ${Env.theme() === 'formal' ? 'primary' : ''}" data-act="theme" data-t="formal">ทางการ</button>
+      </div>` : ''}
       <h3>Google Sheets</h3>
       ${connected
         ? `<p class="muted">เชื่อมแล้ว ข้อมูลจะส่งขึ้นชีตเองเบื้องหลัง</p>
@@ -571,6 +576,7 @@
         <label class="btn">กู้คืนจากไฟล์<input type="file" id="restore" accept=".json" hidden></label>
       </div>
       <button class="btn link" data-act="clear">ล้างข้อมูลในเครื่องนี้</button>`;
+    on(view, 'theme', (el) => { Env.setTheme(el.dataset.t); render(); });
     on(view, 'sync', () => sync.flush(true));
     on(view, 'disconnect', () => {
       if (confirm('เลิกเชื่อมชีต? ข้อมูลในเครื่องและในชีตยังอยู่')) { sync.disconnect(); render(); }
