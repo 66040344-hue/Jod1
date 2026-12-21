@@ -224,3 +224,6 @@ dialog[open] { animation: rise .35s cubic-bezier(.3,1.4,.5,1); }
   .qrcard img { width: 11mm; }
   .qrcard svg { width: 38mm; height: 38mm; }
 }
+
+/* แถบบอกโหมดนักพัฒนา */
+.devbar { padding: 3px 8px; background: #2b2b2b; color: #ffe27a; font: 700 12px/1.4 var(--round); text-align: center; }

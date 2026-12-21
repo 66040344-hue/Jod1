@@ -2,7 +2,7 @@
   'use strict';
 
   let sync = null;
-  const store = Store.create(localStorage, undefined, () => sync?.schedule());
+  const store = Store.create(Env.storage, undefined, () => sync?.schedule());
   const $ = (sel, el = document) => el.querySelector(sel);
   const view = $('#view');
   const dialog = $('#dialog');
@@ -13,7 +13,7 @@
 
   const ui = {
     tab: 'attend',
-    subjectId: localStorage.getItem('classcheck.subject'),
+    subjectId: Env.storage.getItem('classcheck.subject'),
     date: today(),
     period: '',
     sessionId: null,
@@ -157,7 +157,7 @@
   function newSubject() {
     askName('เพิ่มวิชา', '', (name) => {
       ui.subjectId = store.addSubject(name).id;
-      localStorage.setItem('classcheck.subject', ui.subjectId);
+      Env.storage.setItem('classcheck.subject', ui.subjectId);
     });
   }
 
@@ -576,7 +576,7 @@
   $('#subject').addEventListener('change', (e) => {
     ui.subjectId = e.target.value;
     ui.sessionId = ui.assignmentId = null;
-    localStorage.setItem('classcheck.subject', ui.subjectId);
+    Env.storage.setItem('classcheck.subject', ui.subjectId);
     render();
   });
   document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => { ui.tab = b.dataset.tab; render(); }));
@@ -584,11 +584,11 @@
   document.addEventListener('visibilitychange', () => document.hidden && closeScanner());
   // เปิดหลายแท็บ: โหลดข้อมูลล่าสุดก่อน จะได้ไม่เขียนทับกัน
   window.addEventListener('storage', (e) => {
-    if (e.key === Store.KEY) { store.reload(); if (!dialog.open && !scanning) render(); }
+    if (e.key === Env.key(Store.KEY)) { store.reload(); if (!dialog.open && !scanning) render(); }
   });
   sync = Sync.create({
     store,
-    storage: localStorage,
+    storage: Env.storage,
     fetchFn: (...args) => fetch(...args),
     onStatus: showStatus,
     onData: refresh,
@@ -598,7 +598,7 @@
   document.addEventListener('visibilitychange', () => sync.flush(!document.hidden));
   setInterval(() => { if (!document.hidden) sync.flush(true); }, 60000);
   navigator.storage?.persist?.();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!Env.dev && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   render();
   sync.flush(true);
 })();
