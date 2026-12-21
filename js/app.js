@@ -152,7 +152,7 @@
       view.innerHTML = emptyDuck('เริ่มจากเพิ่มวิชาแรกกันเลย', `<button class="btn primary" data-act="new-subject">${ICON.plus}เพิ่มวิชา</button>`);
       return on(view, 'new-subject', newSubject);
     }
-    ({ attend: renderAttend, score: renderScore, students: renderStudents, report: renderReport })[ui.tab]();
+    ({ attend: renderAttend, score: renderScore, students: renderStudents, report: renderReport, board: renderBoard })[ui.tab]();
   }
 
   function newSubject() {
@@ -171,6 +171,7 @@
     const count = { present: 0, leave: 0, absent: 0 };
     list.forEach((s) => session.records[s.id] && count[session.records[s.id].status]++);
     const waiting = list.length - count.present - count.leave - count.absent;
+    const tally = Env.dev ? presentTally(session) : null;
 
     view.innerHTML = `
       <div class="bar">
@@ -186,7 +187,7 @@
       <ul class="list">
         ${list.map((s) => {
           const st = session.records[s.id]?.status;
-          return `<li class="${st || ''}">${rowHead(s)}<span class="seg">${Object.entries(STATUS)
+          return `<li class="${st || ''}">${tally ? rowHeadStack(s, tally[s.id], st === 'present') : rowHead(s)}<span class="seg">${Object.entries(STATUS)
             .map(([k, label]) => `<button aria-pressed="${st === k}" data-act="set" data-id="${s.id}" data-status="${k}" class="${st === k ? 'on ' + k : ''}">${label}</button>`)
             .join('')}</span></li>`;
         }).join('')}
@@ -210,6 +211,29 @@
       store.closeSession(session.id);
       render();
     });
+  }
+
+  // ทดลองเฉพาะ dev: จำนวนครั้งที่มาเรียนสะสม (นับถึงรอบนี้) เป็นกองบล็อกต่อกันขึ้นไป
+  function presentTally(session) {
+    const key = (x) => x.date + '|' + x.period;
+    const out = {};
+    for (const x of Object.values(store.state.sessions)) {
+      if (x.subjectId !== session.subjectId || key(x) > key(session)) continue;
+      for (const [id, r] of Object.entries(x.records)) if (r.status === 'present') out[id] = (out[id] || 0) + 1;
+    }
+    return out;
+  }
+
+  function rowHeadStack(s, n = 0, fresh) {
+    const SHOW = 14;
+    const blocks = Array.from({ length: Math.min(n, SHOW) }, (_, i) => {
+      const step = n > SHOW ? n - SHOW + i + 1 : i + 1; // ลำดับครั้งที่แท้จริงของบล็อก
+      const star = step % 5 === 0;
+      const last = fresh && i === Math.min(n, SHOW) - 1;
+      return `<i class="blk c${step % 5}${star ? ' star' : ''}${last ? ' new' : ''}">${star ? '★' : ''}</i>`;
+    }).join('');
+    return `<span class="no n${(s.no || 0) % 5}">${s.no ?? '-'}</span><span class="name">${esc(s.name)}
+      <span class="stack" title="มาเรียนสะสม ${n} ครั้ง">${n > SHOW ? '<em>…</em>' : ''}${blocks}<b>${n ? n + ' ครั้ง' : 'ยังไม่เคยมา'}</b></span></span>`;
   }
 
   function renderAttendStart() {
@@ -291,6 +315,85 @@
       }
     );
   }
+
+
+  // ---------- บอร์ดจอใหญ่ (ทดลองใน dev) ----------
+  // เริ่มว่าง ๆ พอมีคนสแกน QR (จากมือถือเครื่องไหนก็ได้ที่ต่อชีตเดียวกัน) ชื่อจะเด้งขึ้นพร้อมป้ายแรงค์
+  const board = { subjectId: null, armed: false, seen: new Set(), cards: [] };
+  const BOARD_MAX = 8;
+
+  function presentKeys(subjectId) {
+    const out = [];
+    for (const x of Object.values(store.state.sessions)) {
+      if (x.subjectId !== subjectId) continue;
+      for (const [id, r] of Object.entries(x.records)) {
+        if (r.status === 'present') out.push({ key: `${x.id}:${id}:${r.at}`, studentId: id, at: r.at });
+      }
+    }
+    return out;
+  }
+
+  function presentCount(subjectId, studentId) {
+    return Object.values(store.state.sessions)
+      .filter((x) => x.subjectId === subjectId && x.records[studentId]?.status === 'present').length;
+  }
+
+  function boardCard(studentId, fresh) {
+    const n = presentCount(ui.subjectId, studentId);
+    const rank = Rank.forCount(n);
+    const s = store.student(studentId);
+    if (!rank || !s) return null;
+    const up = n === rank.min && rank.level > 1;
+    return `<article class="bcard${fresh ? ' fresh' : ''}" style="--ra:${rank.a};--rb:${rank.b}">
+      ${Rank.badge(rank)}
+      <div class="btext">
+        <h3>${esc(Rank.firstName(s.name))}</h3>
+        <span class="btier">${rank.name}</span>
+        <span class="bcount">มาเรียนแล้ว ${n} ครั้ง</span>
+      </div>
+      ${up ? '<span class="rankup">RANK UP!</span>' : ''}
+    </article>`;
+  }
+
+  function renderBoard() {
+    const subject = store.state.subjects[ui.subjectId];
+    let el = $('.board', view);
+    if (el && board.subjectId === ui.subjectId) return;
+    board.subjectId = ui.subjectId;
+    board.armed = false;
+    view.innerHTML = `
+      <section class="board">
+        <header><b>${esc(subject?.name || '')}</b>
+          <span><button class="btn" data-act="board-clear">ล้างบอร์ด</button><button class="btn" data-act="board-full">เต็มจอ</button></span></header>
+        <div class="bgrid"></div>
+        <p class="bempty">สแกน QR เพื่อเช็คชื่อ<br><small>ชื่อจะเด้งขึ้นที่นี่</small></p>
+      </section>`;
+    el = $('.board', view);
+    on(view, 'board-full', () => (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen()));
+    on(view, 'board-clear', () => { $('.bgrid', view).innerHTML = ''; el.classList.remove('has'); });
+    // ดึงข้อมูลล่าสุดก่อน แล้วค่อยจำของที่มีอยู่แล้ว เพื่อไม่ให้ของเก่าเด้งขึ้นมา
+    const arm = () => { board.seen = new Set(presentKeys(ui.subjectId).map((r) => r.key)); board.armed = true; };
+    Promise.resolve(sync.flush(true)).then(arm, arm);
+  }
+
+  function boardPoll() {
+    if (ui.tab !== 'board' || !board.armed || !$('.board', view)) return;
+    const fresh = presentKeys(ui.subjectId).filter((r) => !board.seen.has(r.key)).sort((a, b) => a.at - b.at);
+    if (!fresh.length) return;
+    const grid = $('.bgrid', view);
+    for (const r of fresh) {
+      board.seen.add(r.key);
+      const html = boardCard(r.studentId, true);
+      if (!html) continue;
+      grid.insertAdjacentHTML('afterbegin', html);
+      grid.children[1]?.classList.remove('fresh');
+      if (html.includes('rankup')) Fun.confetti(); else Fun.quack();
+    }
+    while (grid.children.length > BOARD_MAX) grid.lastElementChild.remove();
+    $('.board', view).classList.add('has');
+  }
+  setInterval(boardPoll, 800);
+  setInterval(() => { if (ui.tab === 'board' && !document.hidden) sync.flush(true); }, 4000);
 
   // ---------- เช็คงาน ----------
   const assignmentName = (a) => `ครั้งที่ ${a.seq}${a.title ? ' · ' + a.title : ''}`;
