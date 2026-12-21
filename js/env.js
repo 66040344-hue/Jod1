@@ -13,6 +13,7 @@
 
   if (dev) {
     document.title = '[DEV] ' + document.title;
+    document.body.classList.add('rwd'); // เลย์เอาต์แยกมือถือ/คอม ทดลองเฉพาะ dev
     const bar = document.createElement('div');
     bar.className = 'devbar';
     bar.textContent = 'โหมดนักพัฒนา · ข้อมูลแยกจากของจริง';

@@ -146,6 +146,7 @@
       if (b.dataset.tab === ui.tab) b.parentElement.style.setProperty('--i', i);
     });
 
+    $('#more')?.classList.toggle('active', ui.tab === 'report' || ui.tab === 'settings');
     if (ui.tab === 'settings') return renderSettings();
     if (!ui.subjectId) {
       view.innerHTML = emptyDuck('เริ่มจากเพิ่มวิชาแรกกันเลย', `<button class="btn primary" data-act="new-subject">${ICON.plus}เพิ่มวิชา</button>`);
@@ -390,11 +391,11 @@
     const list = store.roster(ui.subjectId);
     view.innerHTML = `
       ${hero('เพื่อนร่วมห้อง', [[list.length, 'คน']])}
-      <div class="row">
+      <div class="row wide-only">
         <button class="btn primary" data-act="add">${ICON.plus}เพิ่มรายคน</button>
         <label class="btn">นำเข้า Excel<input type="file" id="file" accept=".xlsx,.xls,.csv" hidden></label>
       </div>
-      <div class="row">
+      <div class="row wide-only">
         <button class="btn" data-act="print">พิมพ์บัตร QR ทั้งวิชา</button>
         <button class="btn" data-act="template">ไฟล์ตัวอย่าง</button>
       </div>
@@ -620,6 +621,18 @@
   }
 
   // ---------- เริ่มทำงาน ----------
+  // มือถือ: รายงานกับตั้งค่าเข้าทางปุ่มเมนูมุมบน
+  $('#more')?.addEventListener('click', () => {
+    const form = openDialog(`
+      <h3>เมนูเพิ่มเติม</h3>
+      <div class="menu">
+        <button class="btn big" type="button" data-act="go" data-tab="report">รายงานสรุป</button>
+        <button class="btn big" type="button" data-act="go" data-tab="settings">ตั้งค่าและสำรองข้อมูล</button>
+      </div>
+      <button class="btn" type="button" data-act="cancel">ปิด</button>`);
+    on(form, 'cancel', () => dialog.close());
+    on(form, 'go', (el) => { dialog.close(); ui.tab = el.dataset.tab; render(); });
+  });
   $('#subject').addEventListener('change', (e) => {
     ui.subjectId = e.target.value;
     ui.sessionId = ui.assignmentId = null;
