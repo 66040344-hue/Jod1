@@ -95,3 +95,34 @@ test('QR และไฟล์สำรอง', () => {
   assert.strictEqual(other.student(a.id).name, a.name);
   assert.throws(() => other.importJson('{"x":1}'));
 });
+
+test('รายงานสรุป: นับเฉพาะรอบที่ปิด คำนวณอัตราเข้าเรียน ค้างงาน และคะแนนรวม', () => {
+  const { store, math, a, b } = setup();
+  const s1 = store.openSession(math.id, '2026-01-05', '1');
+  store.setAttendance(s1.id, a.id, 'present');
+  store.closeSession(s1.id); // b ถูกปิดเป็นขาด
+  const s2 = store.openSession(math.id, '2026-01-06', '1');
+  store.setAttendance(s2.id, a.id, 'leave');
+  store.setAttendance(s2.id, b.id, 'present'); // รอบนี้ยังไม่ปิด ต้องไม่ถูกนับ
+  const w1 = store.addAssignment(math.id, 'ก', 10);
+  store.addAssignment(math.id, 'ข', 10);
+  store.setScore(w1.id, a.id, 8);
+
+  const r = store.report(math.id);
+  assert.strictEqual(r.sessions, 1);
+  assert.strictEqual(r.maxTotal, 20);
+  const [ra, rb] = r.students;
+  assert.deepStrictEqual([ra.present, ra.absent, ra.rate], [1, 0, 1]);
+  assert.deepStrictEqual([rb.absent, rb.rate, rb.watch], [1, 0, true]);
+  assert.deepStrictEqual([ra.submitted, ra.missing, ra.total, ra.scorePct], [1, 1, 8, 0.4]);
+  assert.strictEqual(rb.missing, 2);
+  assert.strictEqual(r.avgRate, 0.5);
+  assert.deepStrictEqual(r.byAssignment.map((x) => [x.submitted, x.avg]), [[1, 8], [0, null]]);
+});
+
+test('รายงานสรุป: ยังไม่มีข้อมูลต้องไม่ติดตามใคร', () => {
+  const { store, math } = setup();
+  const r = store.report(math.id);
+  assert.strictEqual(r.avgRate, null);
+  assert.ok(r.students.every((x) => x.rate === null && !x.watch));
+});

@@ -241,6 +241,50 @@
       save();
     }
 
+    // ---------- รายงานสรุป ----------
+    // นับเฉพาะรอบที่ปิดแล้ว (รอบที่ยังไม่ปิดยังไม่รู้ว่าใครขาด)
+    // อัตราเข้าเรียน = มา / รอบที่นักเรียนคนนั้นต้องเข้า (ลาไม่นับว่ามา)
+    function report(subjectId) {
+      const sessions = Object.values(state.sessions)
+        .filter((s) => s.subjectId === subjectId && s.closed)
+        .sort((a, b) => a.date.localeCompare(b.date) || a.period.localeCompare(b.period));
+      const work = assignments(subjectId);
+      const maxTotal = work.reduce((m, a) => m + a.max, 0);
+      const students = roster(subjectId).map((st) => {
+        const c = { present: 0, leave: 0, absent: 0 };
+        for (const s of sessions) {
+          const r = s.records[st.id]?.status;
+          if (r in c) c[r]++;
+        }
+        const counted = c.present + c.leave + c.absent;
+        const given = work.filter((a) => st.id in a.scores);
+        const total = given.reduce((m, a) => m + a.scores[st.id].score, 0);
+        const rate = counted ? c.present / counted : null;
+        const missing = work.length - given.length;
+        return {
+          ...st, ...c, counted, rate,
+          submitted: given.length, missing, total,
+          scorePct: maxTotal ? total / maxTotal : null,
+          watch: (rate !== null && rate < 0.8) || missing >= 2,
+        };
+      });
+      const rated = students.filter((x) => x.rate !== null);
+      return {
+        sessions: sessions.length,
+        assignments: work.length,
+        maxTotal,
+        students,
+        avgRate: rated.length ? rated.reduce((m, x) => m + x.rate, 0) / rated.length : null,
+        byAssignment: work.map((a) => {
+          const got = students.filter((x) => a.scores[x.id]);
+          return {
+            id: a.id, seq: a.seq, title: a.title, max: a.max, submitted: got.length, of: students.length,
+            avg: got.length ? got.reduce((m, x) => m + a.scores[x.id].score, 0) / got.length : null,
+          };
+        }),
+      };
+    }
+
     // ---------- สำรองข้อมูล ----------
     const exportJson = () => JSON.stringify(state);
     function importJson(text) {
@@ -341,7 +385,7 @@
       addSubject, renameSubject, subjects,
       student, roster, addStudent, removeFromSubject, planImport, applyImport,
       openSession, setAttendance, scanAttendance, closeSession,
-      assignments, addAssignment, setScore,
+      assignments, addAssignment, setScore, report,
       exportJson, importJson, clearAll,
       outbox, ack, requeueAll, applyRemote,
     };

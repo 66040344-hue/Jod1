@@ -151,7 +151,7 @@
       view.innerHTML = emptyDuck('เริ่มจากเพิ่มวิชาแรกกันเลย', `<button class="btn primary" data-act="new-subject">${ICON.plus}เพิ่มวิชา</button>`);
       return on(view, 'new-subject', newSubject);
     }
-    ({ attend: renderAttend, score: renderScore, students: renderStudents })[ui.tab]();
+    ({ attend: renderAttend, score: renderScore, students: renderStudents, report: renderReport })[ui.tab]();
   }
 
   function newSubject() {
@@ -410,6 +410,53 @@
       XLSX.writeFile(wb, 'ตัวอย่างรายชื่อ.xlsx');
     });
     $('#file').addEventListener('change', (e) => importFile(e.target.files[0]));
+  }
+
+  // ---------- รายงานสรุป ----------
+  const pctText = (x) => (x === null ? '-' : Math.round(x * 100) + '%');
+  const tone = (x, good, warn) => (x === null ? '' : x >= good ? 'good' : x >= warn ? 'warn' : 'bad');
+
+  function renderReport() {
+    const r = store.report(ui.subjectId);
+    const subject = store.state.subjects[ui.subjectId].name;
+    if (!r.students.length) {
+      view.innerHTML = emptyDuck('ยังไม่มีนักเรียนในวิชานี้ เพิ่มก่อนแล้วรายงานจะขึ้นที่นี่');
+      return;
+    }
+    const watch = r.students.filter((x) => x.watch);
+    view.innerHTML = `
+      ${hero('รายงานสรุป', [[r.sessions, 'รอบที่เช็คชื่อแล้ว'], [r.assignments, 'งาน'], [watch.length, 'คนที่ควรติดตาม']])}
+      <div class="stats">
+        <div><b>${pctText(r.avgRate)}</b>เข้าเรียนเฉลี่ย</div>
+        <div><b>${r.students.length}</b>นักเรียน</div>
+        <div class="absent"><b>${watch.length}</b>ติดตาม</div>
+        <div><b>${r.maxTotal}</b>คะแนนเต็มรวม</div>
+      </div>
+      <p class="hint">นับเฉพาะรอบที่กด "ปิดรอบ" แล้ว · ติดตาม = เข้าเรียนต่ำกว่า 80% หรือค้างงาน 2 ชิ้นขึ้นไป</p>
+      <button class="btn primary big" data-act="xlsx">ดาวน์โหลดรายงาน Excel</button>
+      <h3>รายบุคคล</h3>
+      <ul class="list rep-list">
+        <li class="rep-head"><span></span><span>มา</span><span>ค้างงาน</span><span>คะแนน</span></li>
+        ${r.students.map((x) => `<li class="${x.watch ? 'watch' : ''}">${rowHead(x)}${x.watch ? '<span class="flag">ติดตาม</span>' : ''}
+          <span class="pct ${tone(x.rate, 0.8, 0.6)}">${pctText(x.rate)}</span>
+          <span class="pct ${x.missing >= 2 ? 'bad' : x.missing ? 'warn' : 'good'}">${r.assignments ? x.missing : '-'}</span>
+          <span class="pct">${r.assignments ? x.total : '-'}</span></li>`).join('')}
+      </ul>
+      <h3>รายงานตามงาน</h3>
+      <ul class="list">
+        ${r.byAssignment.map((a) => `<li><span class="name">${esc(assignmentName(a))}<small>เต็ม ${a.max} · เฉลี่ย ${a.avg === null ? '-' : Math.round(a.avg * 10) / 10}</small>${meter(a.submitted, a.of)}</span><span>ส่ง ${a.submitted}/${a.of}</span></li>`).join('')}
+      </ul>
+      ${r.assignments ? '' : '<p class="hint">ยังไม่มีงานในวิชานี้</p>'}`;
+    on(view, 'xlsx', () => {
+      const head = ['เลขที่', 'ชื่อ', 'มา', 'ลา', 'ขาด', 'เข้าเรียน %', ...r.byAssignment.map((a) => `${assignmentName(a)} (เต็ม ${a.max})`), `รวม (เต็ม ${r.maxTotal})`];
+      const rows = r.students.map((x) => [
+        x.no ?? '', x.name, x.present, x.leave, x.absent, x.rate === null ? '' : Math.round(x.rate * 100),
+        ...store.assignments(ui.subjectId).map((a) => a.scores[x.id]?.score ?? ''), x.total,
+      ]);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...rows]), 'รายงาน');
+      XLSX.writeFile(wb, `รายงาน-${subject}-${today()}.xlsx`);
+    });
   }
 
   function qrSvg(id) {
